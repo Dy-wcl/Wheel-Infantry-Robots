@@ -2,7 +2,6 @@
 
 #include <stddef.h>
 
-#include "bsp_log.h"
 #include "comp_utils.h"
 
 enum {
@@ -59,7 +58,6 @@ GPIO GPIO_Init(GPIO* gpio, GPIO_TypeDef* port, uint16_t pin, IRQn_Type irq) {
       (gpio != NULL) ? GPIO_PinToLine(gpio->pin) : GPIO_INVALID_LINE;
 
   if (gpio == NULL) {
-    LOG_ERROR("GPIO", "初始化失败：对象为空");
     return empty;
   }
 
@@ -77,8 +75,6 @@ GPIO GPIO_Init(GPIO* gpio, GPIO_TypeDef* port, uint16_t pin, IRQn_Type irq) {
 
   if ((port == NULL) || (line == GPIO_INVALID_LINE)) {
     gpio->last_error = ARG_ERR;
-    LOG_ERROR("GPIO", "初始化失败：端口或引脚无效 引脚=0x%04X",
-              (unsigned)pin);
     return *gpio;
   }
 
@@ -87,8 +83,6 @@ GPIO GPIO_Init(GPIO* gpio, GPIO_TypeDef* port, uint16_t pin, IRQn_Type irq) {
     gpio_map[line] = gpio;
   }
 
-  LOG_DEBUG("GPIO", "初始化完成 引脚=0x%04X 中断线=%u 中断号=%d", (unsigned)pin,
-           (unsigned)line, (int)irq);
   return *gpio;
 }
 
@@ -100,10 +94,7 @@ GPIO GPIO_Init(GPIO* gpio, GPIO_TypeDef* port, uint16_t pin, IRQn_Type irq) {
 bool GPIO_Read(const GPIO* gpio) {
   ASSERT(gpio != NULL);
   ASSERT(gpio->port != NULL);
-  const bool value = (gpio->port->IDR & gpio->pin) != 0U;
-  LOG_TRACE("GPIO", "读取引脚 引脚=0x%04X 电平=%u", (unsigned)gpio->pin,
-            value ? 1U : 0U);
-  return value;
+  return (gpio->port->IDR & gpio->pin) != 0U;
 }
 
 /**
@@ -120,8 +111,6 @@ void GPIO_Write(GPIO* gpio, bool value) {
   } else {
     gpio->port->BSRR = (uint32_t)gpio->pin << 16U;
   }
-  LOG_TRACE("GPIO", "写入引脚 引脚=0x%04X 电平=%u", (unsigned)gpio->pin,
-            value ? 1U : 0U);
 }
 
 /**
@@ -131,18 +120,15 @@ void GPIO_Write(GPIO* gpio, bool value) {
  */
 err_t GPIO_EnableInterrupt(GPIO* gpio) {
   if (gpio == NULL) {
-    LOG_ERROR("GPIO", "使能中断失败：对象为空");
     return PTR_NULL;
   }
   if (gpio->irq == NonMaskableInt_IRQn) {
     GPIO_SetError(gpio, STATE_ERR);
-    LOG_WARN("GPIO", "拒绝使能中断：未配置中断号");
     return gpio->last_error;
   }
 
   HAL_NVIC_EnableIRQ(gpio->irq);
   GPIO_SetError(gpio, OK);
-  LOG_DEBUG("GPIO", "中断已使能 引脚=0x%04X", (unsigned)gpio->pin);
   return gpio->last_error;
 }
 
@@ -153,18 +139,15 @@ err_t GPIO_EnableInterrupt(GPIO* gpio) {
  */
 err_t GPIO_DisableInterrupt(GPIO* gpio) {
   if (gpio == NULL) {
-    LOG_ERROR("GPIO", "禁用中断失败：对象为空");
     return PTR_NULL;
   }
   if (gpio->irq == NonMaskableInt_IRQn) {
     GPIO_SetError(gpio, STATE_ERR);
-    LOG_WARN("GPIO", "拒绝禁用中断：未配置中断号");
     return gpio->last_error;
   }
 
   HAL_NVIC_DisableIRQ(gpio->irq);
   GPIO_SetError(gpio, OK);
-  LOG_DEBUG("GPIO", "中断已禁用 引脚=0x%04X", (unsigned)gpio->pin);
   return gpio->last_error;
 }
 
@@ -180,7 +163,6 @@ err_t GPIO_SetConfig(GPIO* gpio, GPIO_Configuration config) {
   if ((gpio == NULL) || (gpio->port == NULL) ||
       (GPIO_PinToLine(gpio->pin) == GPIO_INVALID_LINE)) {
     GPIO_SetError(gpio, (gpio == NULL) ? PTR_NULL : ARG_ERR);
-    LOG_ERROR("GPIO", "配置失败：对象或引脚无效");
     return (gpio == NULL) ? PTR_NULL : gpio->last_error;
   }
 
@@ -207,8 +189,6 @@ err_t GPIO_SetConfig(GPIO* gpio, GPIO_Configuration config) {
       break;
     default:
       GPIO_SetError(gpio, ARG_ERR);
-      LOG_ERROR("GPIO", "配置失败：输入输出方向无效 方向=%d",
-                (int)config.direction);
       return gpio->last_error;
   }
 
@@ -225,15 +205,12 @@ err_t GPIO_SetConfig(GPIO* gpio, GPIO_Configuration config) {
       break;
     default:
       GPIO_SetError(gpio, ARG_ERR);
-      LOG_ERROR("GPIO", "配置失败：上下拉模式无效 模式=%d", (int)config.pull);
       return gpio->last_error;
   }
 
   init.Speed = GPIO_SPEED_FREQ_HIGH;
   HAL_GPIO_Init(gpio->port, &init);
   GPIO_SetError(gpio, OK);
-  LOG_DEBUG("GPIO", "配置完成 引脚=0x%04X 方向=%d 上下拉=%d",
-           (unsigned)gpio->pin, (int)config.direction, (int)config.pull);
   return gpio->last_error;
 }
 
@@ -246,15 +223,12 @@ err_t GPIO_SetConfig(GPIO* gpio, GPIO_Configuration config) {
  */
 err_t GPIO_RegisterCallback(GPIO* gpio, GPIO_Callback callback, void* context) {
   if (gpio == NULL) {
-    LOG_ERROR("GPIO", "注册回调失败：对象为空");
     return PTR_NULL;
   }
 
   gpio->callback = callback;
   gpio->callback_context = context;
   GPIO_SetError(gpio, OK);
-  LOG_DEBUG("GPIO", "回调%s 引脚=0x%04X",
-            callback == NULL ? "已清除" : "已注册", (unsigned)gpio->pin);
   return gpio->last_error;
 }
 

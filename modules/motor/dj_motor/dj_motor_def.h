@@ -12,12 +12,10 @@
  * | --- | ---: | ---: | ---: | ---: |
  * | M3508 / M2006 | 1–4 | 0x200 + ID | 0x200 | ID - 1 |
  * | M3508 / M2006 | 5–8 | 0x200 + ID | 0x1FF | ID - 5 |
- * | GM6020（电压） | 1–4 | 0x204 + ID | 0x1FF | ID - 1 |
- * | GM6020（电压） | 5–7 | 0x204 + ID | 0x2FF | ID - 5 |
- * | GM6020（电流） | 1–4 | 0x204 + ID | 0x1FE | ID - 1 |
- * | GM6020（电流） | 5–7 | 0x204 + ID | 0x2FE | ID - 5 |
+ * | GM6020 | 1–4 | 0x204 + ID | 0x1FF | ID - 1 |
+ * | GM6020 | 5–7 | 0x204 + ID | 0x2FF | ID - 5 |
  *
- * GM6020 无设备 ID 8；电压控制限幅 ±30000（0x1FF/0x2FF），新固件电流控制限幅 ±16384（0x1FE/0x2FE）。
+ * GM6020 无设备 ID 8；其控制量为电压原始指令，限幅 ±30000，勿按”电流”理解。
  *
  * ## 发送语义（写齐再发）
  *
@@ -52,10 +50,8 @@
 #define DJ_MOTOR_M2006_LIMIT (10000)
 /** GM6020 电压原始指令绝对值限幅 */
 #define DJ_MOTOR_GM6020_LIMIT (30000)
-/** GM6020 新固件电流原始指令绝对值限幅（对应 ±3A） */
-#define DJ_MOTOR_GM6020_CURRENT_LIMIT (16384)
-/** M3508 减速比（转子转速 → 输出轴，官方行星减速箱为 3591/187 ≈ 19.2032） */
-#define DJ_MOTOR_M3508_REDUCTION_RATIO (3591.0f / 187.0f)
+/** M3508 减速比（转子转速 → 输出轴） */
+#define DJ_MOTOR_M3508_REDUCTION_RATIO (19.0f)
 /** M2006 减速比 */
 #define DJ_MOTOR_M2006_REDUCTION_RATIO (36.0f)
 /** GM6020 视为直驱，减速比为 1 */
@@ -68,10 +64,9 @@
  * 型号决定：合法设备 ID 范围、反馈/控制帧路由、指令限幅，以及转速换算用的减速比。
  */
 typedef enum {
-  DJ_MOTOR_M3508 = 0,     /**< 3508 电机 + C620 电调，电流控制 */
-  DJ_MOTOR_M2006,         /**< 2006 电机 + C610 电调，电流控制 */
-  DJ_MOTOR_GM6020,        /**< 6020 电机，电压控制（0x1FF/0x2FF，无 ID8） */
-  DJ_MOTOR_GM6020_CURRENT /**< 6020 电机，新固件电流控制（0x1FE/0x2FE，无 ID8） */
+  DJ_MOTOR_M3508 = 0, /**< 3508 电机 + C620 电调，电流控制 */
+  DJ_MOTOR_M2006,     /**< 2006 电机 + C610 电调，电流控制 */
+  DJ_MOTOR_GM6020     /**< 6020 电机，电压控制（无 ID8） */
 } dj_motor_type_e;
 
 /**
@@ -82,10 +77,10 @@ typedef enum {
  */
 typedef enum {
   DJ_MOTOR_GROUP_200 = 0x200, /**< M3508/M2006 设备 ID 1–4 */
-  DJ_MOTOR_GROUP_1FE = 0x1FE, /**< GM6020 电流控制 设备 ID 1–4 */
-  DJ_MOTOR_GROUP_1FF = 0x1FF, /**< M3508/M2006 ID 5–8，或 GM6020 电压控制 ID 1–4 */
-  DJ_MOTOR_GROUP_2FE = 0x2FE, /**< GM6020 电流控制 设备 ID 5–7 */
-  DJ_MOTOR_GROUP_2FF = 0x2FF  /**< GM6020 电压控制 设备 ID 5–7 */
+  DJ_MOTOR_GROUP_1FE = 0x1FE, /**< 扩展控制组 */
+  DJ_MOTOR_GROUP_1FF = 0x1FF, /**< M3508/M2006 ID 5–8，或 GM6020 ID 1–4 */
+  DJ_MOTOR_GROUP_2FE = 0x2FE, /**< 扩展控制组 */
+  DJ_MOTOR_GROUP_2FF = 0x2FF  /**< GM6020 设备 ID 5–7 */
 } dj_motor_group_e;
 
 /**
@@ -129,10 +124,6 @@ typedef struct {
   float position_rad;          /**< 逻辑方向位置角，单位 rad，约 [0, 2π) 或取反 */
   float position_deg;          /**< 逻辑方向转子单圈角度，单位 °，范围 [0, 360) */
   float speed_rad_s;           /**< 输出轴角速度，单位 rad/s（已除减速比） */
-  int32_t round_count;         /**< 逻辑方向下的转子累计整圈数 */
-  int64_t total_encoder;       /**< 逻辑方向下的转子累计编码器总刻度 */
-  float total_deg;             /**< 逻辑方向下的转子多圈累计角度，单位 ° */
-  float output_total_deg;      /**< 逻辑方向下的输出轴多圈累计角度，单位 ° */
   uint32_t last_feedback_tick; /**< 最近一次合法反馈的 HAL_GetTick */
   bool valid;                  /**< true 表示至少成功解析过一帧反馈 */
 } dj_motor_feedback_t;
@@ -188,8 +179,6 @@ struct dj_motor {
   dj_motor_route_t route;               /**< 自动推导的反馈/控制路由 */
   int16_t command;                      /**< 逻辑方向最新命令（限幅后） */
   dj_motor_raw_feedback_t raw_feedback; /**< ISR 写入的最近原始反馈 */
-  uint16_t last_raw_encoder;            /**< ISR 维护的上一帧硬件编码器值 0..8191 */
-  int32_t round_count;                  /**< ISR 维护的硬件编码器跨零累计整圈数 */
   uint32_t last_feedback_tick;          /**< 最近反馈时间戳 */
   bool feedback_valid;                  /**< 是否至少收过一帧合法反馈 */
 };

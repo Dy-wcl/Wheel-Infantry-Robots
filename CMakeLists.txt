@@ -60,7 +60,7 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
-    ${CMAKE_CURRENT_LIST_DIR}/SEGGER/RTT/SEGGER_RTT.c
+     ${CMAKE_CURRENT_LIST_DIR}/SEGGER/RTT/SEGGER_RTT.c
     ${CMAKE_CURRENT_LIST_DIR}/SEGGER/RTT/SEGGER_RTT_printf.c
 )
 
@@ -76,7 +76,6 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
     $<$<CONFIG:Debug>:MCU_DEBUG_BUILD>
     $<$<CONFIG:Debug>:BSP_LOG_ENABLED>
-    BUFFER_SIZE_DOWN=64
 )
 
 # Remove wrong libob.a library dependency when using cpp files

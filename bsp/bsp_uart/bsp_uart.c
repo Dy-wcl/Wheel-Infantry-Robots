@@ -5,6 +5,18 @@
 
 #include "FreeRTOS.h"
 #include "bsp_log.h"
+#ifndef LOG_ERROR
+#define LOG_ERROR(tag, fmt, ...) LOGERROR("[" tag "] " fmt "\n", ##__VA_ARGS__)
+#endif
+#ifndef LOG_WARN
+#define LOG_WARN(tag, fmt, ...) LOGWARNING("[" tag "] " fmt "\n", ##__VA_ARGS__)
+#endif
+#ifndef LOG_DEBUG
+#define LOG_DEBUG(tag, fmt, ...) LOGBSP("[" tag "] " fmt "\n", ##__VA_ARGS__)
+#endif
+#ifndef LOG_TRACE
+#define LOG_TRACE(tag, fmt, ...) ((void)0)
+#endif
 #include "task.h"
 #include "timers.h"
 
@@ -1321,10 +1333,11 @@ void STM32UARTFrameTx_HandleTxComplete(STM32UARTFrameTx_t* self) {
   if (self->pending_size_ > 0U) {
     (void)STM32UARTFrameTx_Flush(self);
   }
+  const bool idle = !self->tx_busy_;
   STM32UART_TxCompleteCallback_t callback = self->tx_callback_;
   STM32_UART_Unlock(primask);
 
-  if (callback != NULL) {
+  if (idle && (callback != NULL)) {
     callback();
   }
 }
@@ -1432,6 +1445,7 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart) {
   // DMA TC 刚完成但 DMA_TX_IRQ 尚未使能 TCIE 的窗口内 gState 仍为 BUSY_TX，
   // 不能因同串口 RX 误码误清正在正常完成的 TX 状态。
   const uint32_t tx_lock = STM32_UART_Lock();
+  STM32UART_TxCompleteCallback_t tx_err_callback = NULL;
   if (tx->tx_busy_ && (huart->gState == HAL_UART_STATE_READY) &&
       !STM32_UART_DMA_IsEnabled(huart->hdmatx) &&
       ((huart->Instance->CR1 & USART_CR1_TCIE) == 0U)) {
@@ -1441,6 +1455,13 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart) {
     if (tx->pending_size_ > 0U) {
       (void)STM32UARTFrameTx_Flush(tx);
     }
+    if (!tx->tx_busy_) {
+      tx_err_callback = tx->tx_callback_;
+    }
   }
   STM32_UART_Unlock(tx_lock);
+
+  if (tx_err_callback != NULL) {
+    tx_err_callback();
+  }
 }

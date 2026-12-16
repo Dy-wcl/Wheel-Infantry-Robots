@@ -471,6 +471,15 @@ static void imu485_handle_frame(IMU485_t *self,
                                 uint32_t now_ms)
 {
   imu485_frame_t fr;
+  /* 半双工 RS485 在 /RE 常使能时会把本机请求回显到 RX。
+   * 请求帧与“全零数据”的应答帧无法仅靠协议字段区分，因此直接丢弃与当前
+   * 在途请求逐字节相同的帧，避免把回显当成有效 IMU 数据。 */
+  if ((self->tx_inflight != 0u) &&
+      (memcmp(raw, self->tx_frame, IMU485_FRAME_LEN) == 0)) {
+    self->stats.rx_echo++;
+    return;
+  }
+
   const err_t rc = imu_485_parse_frame(raw, self->cfg.slave_id, &fr);
   if (rc == CHECK_ERR) {
     /* CRC8 错误直接丢弃，按无有效应答交给超时重试 */
@@ -682,10 +691,21 @@ static void imu485_poll(IMU485_t *self, uint32_t now_ms)
   if (self->auto_cycle != 0u) {
     const uint32_t gap = (uint32_t)(now_ms - self->last_done_ms);
     if (gap >= (uint32_t)self->cfg.auto_cycle_gap_ms) {
-      const imu485_rid_t rid = (imu485_rid_t)self->auto_rid;
-      if (imu_485_request(self, rid) == OK) {
-        self->auto_rid =
-            (uint8_t)(((uint8_t)rid + 1u) % (uint8_t)IMU485_RID_COUNT);
+      const uint8_t mask =
+          (self->cfg.auto_rid_mask & (uint8_t)IMU485_VALID_ALL) != 0u
+              ? (uint8_t)(self->cfg.auto_rid_mask & (uint8_t)IMU485_VALID_ALL)
+              : (uint8_t)IMU485_VALID_ALL;
+      uint8_t chosen = self->auto_rid % (uint8_t)IMU485_RID_COUNT;
+      for (uint8_t step = 0u; step < (uint8_t)IMU485_RID_COUNT; ++step) {
+        const uint8_t cand =
+            (uint8_t)((chosen + step) % (uint8_t)IMU485_RID_COUNT);
+        if ((mask & (uint8_t)(1u << cand)) != 0u) {
+          chosen = cand;
+          break;
+        }
+      }
+      if (imu_485_request(self, (imu485_rid_t)chosen) == OK) {
+        self->auto_rid = (uint8_t)((chosen + 1u) % (uint8_t)IMU485_RID_COUNT);
       } else {
         self->last_done_ms = now_ms;
       }
@@ -744,6 +764,7 @@ void imu_485_cfg_default(imu485_cfg_t *cfg)
   cfg->auto_cycle_gap_ms = IMU485_DEFAULT_AUTO_CYCLE_GAP_MS;
   cfg->active_stop_timeout_ms = IMU485_DEFAULT_ACTIVE_STOP_MS;
   cfg->stale_ms = IMU485_OFFLINE_TIMEOUT_MS;
+  cfg->auto_rid_mask = (uint8_t)IMU485_VALID_ALL;
 }
 
 err_t imu_485_init_with_cfg(IMU485_t *self, UART_HandleTypeDef *uart_handle,
@@ -933,7 +954,10 @@ void imu_485_update(IMU485_t *self, uint32_t timeout_ms)
   uint32_t now_ms = imu485_now_ms();
   imu485_drain_ring(self, now_ms);
   imu485_poll(self, now_ms);
-  self->online_ = !imu_485_is_stale(self, now_ms, offline_ms);
+  const bool online_before = !imu_485_is_stale(self, now_ms, offline_ms);
+  taskENTER_CRITICAL();
+  self->online_ = online_before;
+  taskEXIT_CRITICAL();
 
   const uint32_t wait_ms = imu485_calc_wait_ms(self, now_ms, offline_ms);
   if (wait_ms > 0u) {
@@ -945,7 +969,10 @@ void imu_485_update(IMU485_t *self, uint32_t timeout_ms)
   now_ms = imu485_now_ms();
   imu485_drain_ring(self, now_ms);
   imu485_poll(self, now_ms);
-  self->online_ = !imu_485_is_stale(self, now_ms, offline_ms);
+  const bool online_after = !imu_485_is_stale(self, now_ms, offline_ms);
+  taskENTER_CRITICAL();
+  self->online_ = online_after;
+  taskEXIT_CRITICAL();
 
   if (STM32UART_GetLastError(&self->uart_) != OK) {
     taskENTER_CRITICAL();

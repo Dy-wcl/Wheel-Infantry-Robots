@@ -3,7 +3,6 @@
  * @brief 云台控制任务实现
  */
 #include "gimbal_task.h"
-#include "bsp_log.h"
 
 #include "FreeRTOS.h"
 #include "comp_utils.h"
@@ -25,20 +24,18 @@ volatile err_t gimbal_status = PENDING;
 void gimbal_task(void* argument) {
   RM_UNUSED(argument);
 
-  LOG_DEBUG("云台任务", "任务开始初始化云台控制");
   /* CAN2 及云台电机已由 main.c 完成注册和启动。 */
   gimbal_status = OK;
 
   /* 初始化云台电机速度环 PID */
   gimbal_speed_pid_init();
-  LOG_INFO("云台任务", "云台 PID 已初始化");
 
-  /* 主控制循环 */
+  /* 主控制循环（固定 2ms = 500Hz 控制周期，消除任务执行耗时带来的周期抖动） */
+  TickType_t last_wake = xTaskGetTickCount();
   while (1) {
     /* 执行云台模式控制（根据遥控器状态） */
     Gimbal_Mode();
 
-    /* 2ms 控制周期 */
-    vTaskDelay(pdMS_TO_TICKS(2U));
+    vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(2U));
   }
 }

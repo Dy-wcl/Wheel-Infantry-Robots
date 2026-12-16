@@ -27,6 +27,8 @@ extern "C" {
   (1u << 10)  //! VOFA 模块：ISR 收到字节后通知任务处理的信号位
 #define SIGNAL_IMUCAN_RAW_READY \
   (1u << 11)  //! IMU CAN 模块：ISR 收到数据帧后通知任务解析
+#define SIGNAL_VISION_RAW_READY \
+  (1u << 12)  //! Vision 模块：ISR 收到视觉字节后通知任务解析的信号位
 
 #ifdef __cplusplus
 }

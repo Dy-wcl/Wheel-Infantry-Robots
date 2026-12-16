@@ -67,6 +67,8 @@ err_t DR16_Init(DR16_t *self, UART_HandleTypeDef *uart_handle);
 err_t DR16_Start(DR16_t *self);
 //! 任务周期入口：等待完整帧通知，解析成功则置 online_。
 void DR16_Update(DR16_t *self, uint32_t timeout_ms);
+//! 临界区安全拷贝最新遥控器命令快照；离线或对象为空时清零输出并返回 false。
+bool DR16_GetSnapshot(const DR16_t *self, cmd_rc_t *out_cmd);
 
 #ifdef __cplusplus
 }

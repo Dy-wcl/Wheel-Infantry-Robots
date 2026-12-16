@@ -31,14 +31,13 @@ static uint16_t dj_motor_drv_read_u16_be(const uint8_t data[2]) {
  * @param type 电机型号。
  * @return 减速比；未知型号回退为 1.0f。
  */
-float dj_motor_drv_reduction_ratio(dj_motor_type_e type) {
+static float dj_motor_drv_reduction_ratio(dj_motor_type_e type) {
   switch (type) {
   case DJ_MOTOR_M3508:
     return DJ_MOTOR_M3508_REDUCTION_RATIO;
   case DJ_MOTOR_M2006:
     return DJ_MOTOR_M2006_REDUCTION_RATIO;
   case DJ_MOTOR_GM6020:
-  case DJ_MOTOR_GM6020_CURRENT:
     return DJ_MOTOR_GM6020_REDUCTION_RATIO;
   default:
     return 1.0f;
@@ -46,30 +45,25 @@ float dj_motor_drv_reduction_ratio(dj_motor_type_e type) {
 }
 
 /**
- * @brief 判断控制组是否为 0x200 / 0x1FE / 0x1FF / 0x2FE / 0x2FF 之一。
+ * @brief 判断控制组是否为 0x200 / 0x1FF / 0x2FF 之一。
  */
 bool dj_motor_drv_group_is_valid(dj_motor_group_e group) {
-  return (group == DJ_MOTOR_GROUP_200) || (group == DJ_MOTOR_GROUP_1FE) ||
-         (group == DJ_MOTOR_GROUP_1FF) || (group == DJ_MOTOR_GROUP_2FE) ||
+  return (group == DJ_MOTOR_GROUP_200) || (group == DJ_MOTOR_GROUP_1FF) ||
          (group == DJ_MOTOR_GROUP_2FF);
 }
 
 /**
  * @brief 控制组 → groups 数组下标。
- * @return 0..4 或 0xFF（非法）。
+ * @return 0..2 或 0xFF（非法）。
  */
 uint8_t dj_motor_drv_group_index(dj_motor_group_e group) {
   switch (group) {
   case DJ_MOTOR_GROUP_200:
     return 0U;
-  case DJ_MOTOR_GROUP_1FE:
-    return 1U;
   case DJ_MOTOR_GROUP_1FF:
-    return 2U;
-  case DJ_MOTOR_GROUP_2FE:
-    return 3U;
+    return 1U;
   case DJ_MOTOR_GROUP_2FF:
-    return 4U;
+    return 2U;
   default:
     return 0xFFU;
   }
@@ -99,7 +93,7 @@ err_t dj_motor_drv_derive_route(dj_motor_type_e type, uint8_t device_id,
     return OK;
 
   case DJ_MOTOR_GM6020:
-    /* GM6020 电压环无设备 ID 8；控制组为 0x1FF / 0x2FF */
+    /* GM6020 无设备 ID 8；控制组为 0x1FF / 0x2FF */
     if ((device_id < 1U) || (device_id > 7U)) {
       return ARG_ERR;
     }
@@ -109,21 +103,6 @@ err_t dj_motor_drv_derive_route(dj_motor_type_e type, uint8_t device_id,
       route->slot = (uint8_t)(device_id - 1U);
     } else {
       route->group = DJ_MOTOR_GROUP_2FF;
-      route->slot = (uint8_t)(device_id - 5U);
-    }
-    return OK;
-
-  case DJ_MOTOR_GM6020_CURRENT:
-    /* GM6020 新固件电流环无设备 ID 8；控制组为 0x1FE / 0x2FE */
-    if ((device_id < 1U) || (device_id > 7U)) {
-      return ARG_ERR;
-    }
-    route->feedback_id = (uint16_t)(0x204U + device_id);
-    if (device_id <= 4U) {
-      route->group = DJ_MOTOR_GROUP_1FE;
-      route->slot = (uint8_t)(device_id - 1U);
-    } else {
-      route->group = DJ_MOTOR_GROUP_2FE;
       route->slot = (uint8_t)(device_id - 5U);
     }
     return OK;
@@ -144,8 +123,6 @@ int16_t dj_motor_drv_command_limit(dj_motor_type_e type) {
     return (int16_t)DJ_MOTOR_M2006_LIMIT;
   case DJ_MOTOR_GM6020:
     return (int16_t)DJ_MOTOR_GM6020_LIMIT;
-  case DJ_MOTOR_GM6020_CURRENT:
-    return (int16_t)DJ_MOTOR_GM6020_CURRENT_LIMIT;
   default:
     return 0;
   }

@@ -156,6 +156,7 @@ typedef struct {
   uint16_t auto_cycle_gap_ms;
   uint16_t active_stop_timeout_ms;
   uint32_t stale_ms;
+  uint8_t auto_rid_mask; /* 自动轮询 RID 位图（0 或 IMU485_VALID_ALL 表示四项全轮询） */
 } imu485_cfg_t;
 
 typedef struct {
@@ -170,6 +171,7 @@ typedef struct {
   uint32_t rx_ok;
   uint32_t rx_bad;
   uint32_t rx_crc_err;
+  uint32_t rx_echo;
   uint32_t tx_timeout;
   uint32_t tx_retry;
   uint32_t tx_err;

@@ -21,7 +21,7 @@
 #elif configBSP_LOG_TLS_ERROR_INDEX < 0
 #error "configBSP_LOG_TLS_ERROR_INDEX must be nonnegative"
 #elif configNUM_THREAD_LOCAL_STORAGE_POINTERS <= configBSP_LOG_TLS_ERROR_INDEX
-#error                                                                         \
+#error \
     "Increase configNUM_THREAD_LOCAL_STORAGE_POINTERS to include the bsp_log TLS slot"
 #endif
 
@@ -50,11 +50,11 @@ static err_t BSPLogValidateLevel(bsp_log_level_t level);
 
 #if BSP_LOG_ENABLED
 static bool BSPLogContextAllowsWrite(void);
-static const char *BSPLogLevelName(bsp_log_level_t level);
+static const char* BSPLogLevelName(bsp_log_level_t level);
 static err_t BSPLogLock(void);
 static err_t BSPLogUnlock(void);
-static err_t BSPLogWriteRaw(const char *data, size_t size);
-static err_t BSPLogTerminalSend(const bsp_log_event_t *event, va_list *args);
+static err_t BSPLogWriteRaw(const char* data, size_t size);
+static err_t BSPLogTerminalSend(const bsp_log_event_t* event, va_list* args);
 #endif
 
 /* ==================== 公共接口：初始化与日志输出 ==================== */
@@ -108,7 +108,7 @@ err_t BSPLogInit(void) {
 #endif
 }
 
-err_t BSPLogWrite(bsp_log_level_t level, const char *tag, const char *format,
+err_t BSPLogWrite(bsp_log_level_t level, const char* tag, const char* format,
                   ...) {
 #if !BSP_LOG_ENABLED
   /* 日志关闭时，直接调用接口仍返回明确状态；LOG_* 宏则完全不求值参数。 */
@@ -194,7 +194,7 @@ err_t BSPLogSetLevel(bsp_log_level_t level) {
   return BSPLogRecordResult(OK);
 }
 
-err_t BSPLogGetLevel(bsp_log_level_t *level) {
+err_t BSPLogGetLevel(bsp_log_level_t* level) {
   if (level == NULL) {
     return BSPLogRecordResult(PTR_NULL);
   }
@@ -218,7 +218,7 @@ err_t BSPLogGetLastError(void) {
 
 /* ==================== 公共工具：数值转换 ==================== */
 
-int Float2StrN(char *str, size_t size, float va) {
+int Float2StrN(char* str, size_t size, float va) {
   /** @brief 缩放取整结果的边界，允许范围为 [-2^63, 2^63)。
    * @note 使用精确的二进制常量，避免 INT64_MAX 转为 double 后向上舍入。
    */
@@ -229,7 +229,7 @@ int Float2StrN(char *str, size_t size, float va) {
   uint64_t integer_part; /**< 拆分得到的整数部分，尚未按十进制分组。 */
   uint32_t
       fraction_part; /**< 小数部分的整数编码，范围为 [0, FRACTION_SCALE)。 */
-  const char *sign;  /**< 负值输出 "-"；非负值及取整后的零输出空串。 */
+  const char* sign;  /**< 负值输出 "-"；非负值及取整后的零输出空串。 */
   int result; /**< snprintf 所需字符数（不含 NUL）；负值表示格式化失败。 */
 
   if (str == NULL || size == 0u) {
@@ -286,7 +286,7 @@ static err_t BSPLogRecordResult(err_t result) {
     /* NULL 表示当前任务。将状态经 intptr_t 编码为指针值保存，不解引用。
      * 新任务的 TLS 初值为 NULL，解码后恰好为 OK（0）。 */
     vTaskSetThreadLocalStoragePointer(NULL, configBSP_LOG_TLS_ERROR_INDEX,
-                                      (void *)(intptr_t)result);
+                                      (void*)(intptr_t)result);
   }
   return result;
 }
@@ -329,8 +329,8 @@ static bool BSPLogContextAllowsWrite(void) {
 
 /* ==================== 内部实现：RTT 发送 ==================== */
 
-static const char *BSPLogLevelName(bsp_log_level_t level) {
-  static const char *const names[] = {"TRACE", "DEBUG", "INFO",
+static const char* BSPLogLevelName(bsp_log_level_t level) {
+  static const char* const names[] = {"TRACE", "DEBUG", "INFO",
                                       "WARN",  "ERROR", "FATAL"};
   return ((unsigned)level < ARRAY_LEN(names)) ? names[level] : "UNKNOWN";
 }
@@ -353,7 +353,7 @@ static err_t BSPLogUnlock(void) {
   return OK;
 }
 
-static err_t BSPLogWriteRaw(const char *data, size_t size) {
+static err_t BSPLogWriteRaw(const char* data, size_t size) {
   const unsigned written =
       SEGGER_RTT_Write(BSP_LOG_CHANNEL_TERMINAL, data, (unsigned)size);
   return (written == size) ? OK : NO_BUFF;
@@ -370,23 +370,23 @@ static err_t BSPLogWriteRaw(const char *data, size_t size) {
  *       前缀失败时跳过正文；无论前缀或正文是否成功，均尝试发送行尾。
  *       RTT 空间不足时可能已发送部分记录，颜色复位及换行也可能失败。
  */
-static err_t BSPLogTerminalSend(const bsp_log_event_t *event, va_list *args) {
+static err_t BSPLogTerminalSend(const bsp_log_event_t* event, va_list* args) {
 #if BSP_LOG_COLOR_ENABLED
-  static const char *const colors[BSP_LOG_LEVEL_COUNT] = {
+  static const char* const colors[BSP_LOG_LEVEL_COUNT] = {
       RTT_CTRL_TEXT_WHITE,  RTT_CTRL_TEXT_CYAN, RTT_CTRL_TEXT_GREEN,
       RTT_CTRL_TEXT_YELLOW, RTT_CTRL_TEXT_RED,  RTT_CTRL_TEXT_BRIGHT_RED};
-  const char *color = colors[event->level];
+  const char* color = colors[event->level];
   static const char line_end[] = RTT_CTRL_RESET "\r\n";
 #else
-  const char *color = "";
+  const char* color = "";
   static const char line_end[] = "\r\n";
 #endif
   int written;
   err_t end_result;
 
 #if BSP_LOG_TAG_ENABLED
-  written = SEGGER_RTT_printf(BSP_LOG_CHANNEL_TERMINAL, "%s[%s][%s] ",
-                              color, BSPLogLevelName(event->level), event->tag);
+  written = SEGGER_RTT_printf(BSP_LOG_CHANNEL_TERMINAL, "%s[%s][%s] ", color,
+                              BSPLogLevelName(event->level), event->tag);
 #else
   written = SEGGER_RTT_printf(BSP_LOG_CHANNEL_TERMINAL, "%s[%s] ", color,
                               BSPLogLevelName(event->level));

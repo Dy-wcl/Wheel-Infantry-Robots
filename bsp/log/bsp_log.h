@@ -100,13 +100,6 @@ typedef struct {
   const char* format;    /**< 字符串。 */
 } bsp_log_event_t;
 
-/**
- * @brief 固定小数输出的精度、缩放系数及整数分组参数。
- * @details 缩放系数等于 10 的小数位数次方，分组基数等于 10 的分组位数次方。
- *          分组后分别使用 uint32_t 输出，兼容 newlib-nano 的整数格式化。
- * @note 修改位数时必须同步调整对应的缩放系数或分组基数。
- */
-
 /* 初始化与日志输出 */
 
 /**
@@ -253,6 +246,28 @@ err_t BSPLogGetLastError(void);
 
 /** @brief 提交 FATAL 记录；严重错误。 */
 #define LOG_FATAL(...) BSPLogWrite(BSP_LOG_LEVEL_FATAL, __VA_ARGS__)
+
+/* 兼容旧版无标签日志宏 */
+#define LOG_CLEAR() BSPLogClear()
+#define LOG(format, ...) BSPLogWrite(BSP_LOG_LEVEL_INFO, "", format, ##__VA_ARGS__)
+#define LOGINFO(format, ...) \
+  BSPLogWrite(BSP_LOG_LEVEL_INFO, "INFO", format, ##__VA_ARGS__)
+#define LOGWARNING(format, ...) \
+  BSPLogWrite(BSP_LOG_LEVEL_WARN, "WARN", format, ##__VA_ARGS__)
+#define LOGERROR(format, ...) \
+  BSPLogWrite(BSP_LOG_LEVEL_ERROR, "ERR", format, ##__VA_ARGS__)
+#define LOGMOUDULS(format, ...) \
+  BSPLogWrite(BSP_LOG_LEVEL_DEBUG, "MOD", format, ##__VA_ARGS__)
+#define LOGTASK(format, ...) \
+  BSPLogWrite(BSP_LOG_LEVEL_DEBUG, "TASK", format, ##__VA_ARGS__)
+#define LOGBSP(format, ...) \
+  BSPLogWrite(BSP_LOG_LEVEL_DEBUG, "BSP", format, ##__VA_ARGS__)
+#define LOGARITHMETIC(format, ...) \
+  BSPLogWrite(BSP_LOG_LEVEL_DEBUG, "ARITH", format, ##__VA_ARGS__)
+#define LOGAPP(format, ...) \
+  BSPLogWrite(BSP_LOG_LEVEL_DEBUG, "APP", format, ##__VA_ARGS__)
+#define LOGCALUATE(format, ...) \
+  BSPLogWrite(BSP_LOG_LEVEL_DEBUG, "CALC", format, ##__VA_ARGS__)
 #else
 #define LOG_TRACE(...) ((void)0)
 #define LOG_DEBUG(...) ((void)0)
@@ -260,6 +275,18 @@ err_t BSPLogGetLastError(void);
 #define LOG_WARN(...) ((void)0)
 #define LOG_ERROR(...) ((void)0)
 #define LOG_FATAL(...) ((void)0)
+
+#define LOG_CLEAR() ((void)0)
+#define LOG(...) ((void)0)
+#define LOGINFO(...) ((void)0)
+#define LOGWARNING(...) ((void)0)
+#define LOGERROR(...) ((void)0)
+#define LOGMOUDULS(...) ((void)0)
+#define LOGTASK(...) ((void)0)
+#define LOGBSP(...) ((void)0)
+#define LOGARITHMETIC(...) ((void)0)
+#define LOGAPP(...) ((void)0)
+#define LOGCALUATE(...) ((void)0)
 #endif
 
 /** @} */

@@ -73,7 +73,7 @@ inline void clampf(float *origin, float lo, float hi) {
 /**
  * @brief 符号函数
  *
- * @param x 输入
+ * @param in 输入
  * @return float 运算结果
  */
 inline float signf(float x) {
@@ -140,10 +140,17 @@ inline void circle_reverse(float *origin) { *origin = -(*origin) + M_2PI; }
  * @param file 文件名
  * @param line 行号
  */
-void verify_failed(const char *file, uint32_t line) {
+void verify_failed(const char* file, uint32_t line) {
 #if BSP_LOG_ENABLED
-  (void)LOG_ERROR("verify", "verify_failed at %s:%lu", file,
-                  (unsigned long)line);
+  const char* safe_file = (file != NULL) ? file : "(null)";
+  if (LOG_ERROR("verify", "verify_failed at %s:%u", safe_file,
+                (unsigned)line) != OK) {
+    /* 若断言触发于 ISR、临界区或 BSPLogInit() 之前，LOG_ERROR 会被上下文检查拒绝，
+     * 停机前直接通过 RTT 输出，避免丢失断言位置。 */
+    SEGGER_RTT_printf(BSP_LOG_CHANNEL_TERMINAL,
+                      "[ERROR][verify] verify_failed at %s:%u\r\n", safe_file,
+                      (unsigned)line);
+  }
 #else
   RM_UNUSED(file);
   RM_UNUSED(line);

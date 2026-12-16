@@ -114,15 +114,33 @@ void NMI_Handler(void)
 /**
   * @brief This function handles Hard fault interrupt.
   */
-void HardFault_Handler(void)
+__attribute__((naked)) void HardFault_Handler(void)
 {
-  /* USER CODE BEGIN HardFault_IRQn 0 */
+  __asm volatile(
+      "tst lr, #4\n"
+      "ite eq\n"
+      "mrseq r0, msp\n"
+      "mrsne r0, psp\n"
+      "mov r1, lr\n"
+      "b HardFault_Capture\n");
+}
 
-  /* USER CODE END HardFault_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_HardFault_IRQn 0 */
-    /* USER CODE END W1_HardFault_IRQn 0 */
+__attribute__((noinline, used)) void HardFault_Capture(
+    const uint32_t *stack_frame, uint32_t exc_return) {
+  hardfault_exc_return = exc_return;
+  hardfault_cfsr = SCB->CFSR;
+  hardfault_hfsr = SCB->HFSR;
+  hardfault_dfsr = SCB->DFSR;
+  hardfault_afsr = SCB->AFSR;
+  hardfault_mmfar = SCB->MMFAR;
+  hardfault_bfar = SCB->BFAR;
+
+  for (uint32_t index = 0U; index < 8U; ++index) {
+    hardfault_stack_frame[index] = stack_frame[index];
+  }
+
+  __disable_irq();
+  for (;;) {
   }
 }
 

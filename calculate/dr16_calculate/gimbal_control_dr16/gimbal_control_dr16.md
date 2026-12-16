@@ -1,13 +1,15 @@
 # gimbal_control_dr16
 
-云台控制模块(DR16 遥控器).管理 CAN1 上的 2 台 GM6020 云台电机(偏航 + 俯仰),使用增量式 PID 做速度/位置双环,遥控数据来自全局 `dr16` 对象.
+云台控制模块(DR16 遥控器).管理 CAN2 上的 2 台云台电机(偏航 GM6020 + 俯仰 M3508),使用增量式 PID 做速度/位置双环,遥控数据来自全局 `dr16` 对象.
 
 ## 电机配置
 
-| 机构 | 电机 | 设备 ID | CAN 总线 | 控制组 |
-| --- | --- | --- | --- | --- |
-| 偏航 YAW | GM6020 | 1 | CAN1 | 0x1FF |
-| 俯仰 PITCH | GM6020 | 2 | CAN1 | 0x1FF |
+| 机构 | 电机 | 设备 ID | 反馈 ID | CAN 总线 | 控制组 / 槽位 |
+| --- | --- | --- | --- | --- | --- |
+| 偏航 YAW | GM6020 | 1 | 0x205 | CAN2 | 0x1FF / 0 |
+| 俯仰 PITCH | M3508 | 6 | 0x206 | CAN2 | 0x1FF / 1 |
+
+> 云台与底盘共用 CAN2.底盘 4 台 M3508 已占满控制组 `0x200`(设备 ID 1-4、反馈 `0x201`-`0x204`),因此俯仰 M3508 必须使用设备 ID 5-8 走 `0x1FF`;这里取 6 号(槽 1),避开偏航 GM6020 的 `0x1FF` 槽 0.
 
 `reversed` 参数当前均为 `false`,按实际机械安装方向调整.
 
@@ -15,7 +17,7 @@
 
 | 函数 | 说明 |
 | --- | --- |
-| `err_t gimbal_control_init(void)` | 初始化 CAN1 总线对象并注册 2 台 GM6020(须在 `CAN_StartAll()` 之前调用;当前尚无调用方,接入时在 `can_device` 注册流程中调用) |
+| `err_t gimbal_control_init(void)` | 初始化 CAN2 总线对象并注册偏航 GM6020 与俯仰 M3508(须在 `CAN_StartAll()` 之前调用;当前尚无调用方,接入时在 `can_device` 注册流程中调用) |
 | `void gimbal_speed_pid_init(void)` | 初始化速度环 + 位置环 PID 实例(增量式 `PIDInstance_jie`) |
 | `pid_device_t* gimbal_get_pid_device(index)` | 获取公共 PID 设备：0=YAW、1=PITCH，越界返回 NULL |
 | `void Gimbal_Mode(void)` | 模式控制主函数,控制任务 2ms 周期调用 |

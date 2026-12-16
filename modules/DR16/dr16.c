@@ -1,18 +1,15 @@
 #include "dr16.h"
 
-#include <stdalign.h>
 #include <string.h>
 
 #include "comp_utils.h"
 
 // ==================== DMA 缓冲与对象状态 ====================
 
-static alignas(32) uint8_t
-    dma_buffer_[BSP_UART_DMA_ALIGN_UP(DR16_FRAME_SIZE * 2U)] BSP_UART_DMA_SECTION;
+static uint8_t dma_buffer_[DR16_FRAME_SIZE * 2];
 static uint8_t dr16_rx_buffer_[DR16_FRAME_SIZE];
 static uint8_t dr16_frame_accumulator_[DR16_FRAME_SIZE];
 static size_t dr16_frame_accumulator_size_ = 0U;
-static uint32_t dr16_last_rx_error_count_ = 0U;
 static volatile bool frame_ready_ = false;
 static DR16_t *instance_ = NULL;
 
@@ -102,14 +99,6 @@ static void DR16_RxCallback(uint8_t *data, size_t size) {
     return;
   }
 
-  if (instance_ != NULL) {
-    const uint32_t rx_err_count = STM32UART_GetRxErrorCount(&instance_->uart_);
-    if (rx_err_count != dr16_last_rx_error_count_) {
-      dr16_last_rx_error_count_ = rx_err_count;
-      dr16_frame_accumulator_size_ = 0U;
-    }
-  }
-
   for (size_t index = 0U; index < size; ++index) {
     dr16_frame_accumulator_[dr16_frame_accumulator_size_++] = data[index];
 
@@ -147,7 +136,6 @@ err_t DR16_Init(DR16_t *self, UART_HandleTypeDef *uart_handle) {
 
   memset(self, 0, sizeof(*self));
   dr16_frame_accumulator_size_ = 0U;
-  dr16_last_rx_error_count_ = 0U;
   frame_ready_ = false;
   self->switch_required = pdFALSE;
   self->online_ = false;
@@ -176,7 +164,7 @@ void DR16_Update(DR16_t *self, uint32_t timeout_ms) {
   }
 
   uint32_t notify_value = 0;
-  (void)xTaskNotifyWait(0U, SIGNAL_DR16_RAW_REDY,
+  (void)xTaskNotifyWait(SIGNAL_DR16_RAW_REDY, UINT32_MAX,
                        &notify_value, pdMS_TO_TICKS(timeout_ms));
 
   /* 标志检查、快照复制和标志清除必须一起完成，防止接收 ISR
@@ -202,13 +190,27 @@ void DR16_Update(DR16_t *self, uint32_t timeout_ms) {
     self->online_ = false;
     memset(&self->dr16_cmd, 0, sizeof(self->dr16_cmd));
   }
+}
 
-  /* 若 ISR 恢复因突发限流延后，则在任务上下文兜底重启接收。 */
-  if (STM32UART_GetLastError(&self->uart_) != OK) {
-    taskENTER_CRITICAL();
-    dr16_frame_accumulator_size_ = 0U;
-    dr16_last_rx_error_count_ = STM32UART_GetRxErrorCount(&self->uart_);
-    taskEXIT_CRITICAL();
-    (void)STM32UART_RestartRxDMA(&self->uart_);
+//! 临界区安全读取最新遥控器命令快照，避免多任务读到半更新的 cmd_rc_t。
+bool DR16_GetSnapshot(const DR16_t *self, cmd_rc_t *out_cmd) {
+  if (out_cmd == NULL) {
+    return false;
   }
+  if (self == NULL) {
+    memset(out_cmd, 0, sizeof(*out_cmd));
+    return false;
+  }
+
+  taskENTER_CRITICAL();
+  const bool online = self->online_;
+  if (online) {
+    *out_cmd = self->dr16_cmd;
+  }
+  taskEXIT_CRITICAL();
+
+  if (!online) {
+    memset(out_cmd, 0, sizeof(*out_cmd));
+  }
+  return online;
 }
